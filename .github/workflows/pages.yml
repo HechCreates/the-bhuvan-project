@@ -35,18 +35,43 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # the previous commit too, so the step below can see what this push
+          # actually changed
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: npm
       # sharp is a devDependency and only regenerates images locally
       - run: npm ci --omit=dev
-      # content/ is the source of truth for the project pages. Fail if the
-      # markup in src/index.html has drifted from it -- otherwise the content
-      # files quietly become a stale copy of the site, which is exactly what
-      # had happened to the old content/projects/*.yml before they were wired
-      # in, and it would make the admin interface edit the wrong thing.
-      - run: node build/gen-pages.mjs --check
+
+      # content/ is the source of truth and src/index.html is derived from it.
+      # Which way that gets enforced depends on who pushed.
+      #
+      # The admin interface commits to content/ and nothing else -- it is a
+      # Deno service talking to the Git API, with no Node and no way to run
+      # the generators. So for a content-only push, src/index.html is
+      # regenerated here. Without this every edit the studio made through the
+      # editor failed at this step and never reached the site: eight of them
+      # between 26 September and 27 November 2026, while the published site
+      # sat unchanged at its 24 September state and nobody was told.
+      #
+      # A push that did touch src/index.html is a person's work, and for that
+      # --check still holds: it catches the markup being hand-edited while
+      # content/ quietly becomes a stale copy of the site, which is exactly
+      # what had happened to content/projects/*.yml before they were wired in.
+      - name: Put src/index.html in step with content/
+        run: |
+          if git rev-parse --verify -q HEAD^ >/dev/null \
+             && git diff --quiet HEAD^ HEAD -- src/index.html; then
+            echo "Content-only push: regenerating src/index.html from content/."
+            node build/gen-pages.mjs
+            git --no-pager diff --stat -- src/index.html
+          else
+            echo "This push touched src/index.html: holding it to content/."
+            node build/gen-pages.mjs --check
+          fi
       - run: node build/verify-projects-render.mjs
       - run: node build/verify-pages-render.mjs
       - run: npm run build

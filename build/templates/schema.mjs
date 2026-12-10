@@ -207,7 +207,9 @@ const extras = {
       /data-member-modal="([a-z0-9-]+)"[\s\S]*?<a class="founder-link" href="(https?:\/\/[^"]+)"/g)) {
       profile.set(m[1], [m[2]]);
     }
-    const slug = name => name.trim().toLowerCase().replace(/[^a-z]+/g, '-');
+    /* text() first: the captured name may carry markup too, and a slug built
+       from raw HTML would not match the modal's */
+    const slug = name => text(name).toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
     const person = (name, role) => drop({
       '@type': 'Person',
       '@id': `${origin}/about/#${slug(name)}`,
@@ -216,12 +218,21 @@ const extras = {
       sameAs: profile.get(slug(name)),
     });
 
-    const leads = [...html.matchAll(/<p class="lead-name"[^>]*>([^<]+)<\/p>\s*<p class="lead-role"[^>]*>([^<]+)<\/p>/g)];
+    /* [\s\S]*? rather than [^<]+ because these fields hold markup. A role
+       edited through the admin interface came back as
+       "Co-founder&nbsp;…<span style="letter-spacing: 1.568px;">B.Arch…"
+       -- pasted formatting the contenteditable field kept -- and [^<]+ could
+       not match past the <span>, so the co-founder silently disappeared from
+       the structured data altogether. text() strips the tags again below.
+       Fourth time this project has lost a schema node to a regex that named
+       its tags too tightly; the count check in verify-build.mjs is there so
+       there is no fifth. */
+    const leads = [...html.matchAll(/<p class="lead-name"[^>]*>([\s\S]*?)<\/p>\s*<p class="lead-role"[^>]*>([\s\S]*?)<\/p>/g)];
     for (const [, name, role] of leads) {
-      if (name.trim() === org.founder) continue;   // already the founder node
+      if (text(name) === org.founder) continue;   // already the founder node
       out.push(person(name, role));
     }
-    for (const m of html.matchAll(/<p class="member-name"[^>]*>([^<]+)<\/p>\s*<p class="member-role"[^>]*>([^<]+)<\/p>/g)) {
+    for (const m of html.matchAll(/<p class="member-name"[^>]*>([\s\S]*?)<\/p>\s*<p class="member-role"[^>]*>([\s\S]*?)<\/p>/g)) {
       out.push(person(m[1], m[2]));
     }
     if (out.length) out.push({ '@type': 'Organization', '@id': `${origin}/#organization`, employee: out.map(p => ({ '@id': p['@id'] })) });

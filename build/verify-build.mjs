@@ -297,7 +297,12 @@ console.log('\nstructured data');
     /* Everyone named on the page must be named in the graph. The schema is
        read out of the markup, so a change to how that markup is written can
        silently drop people while the page still shows them -- which is
-       exactly what happened twice while the pages were being made editable. */
+       exactly what happened twice while the pages were being made editable,
+       and a third time when a role edited through the admin interface came
+       back carrying a pasted <span> that the regex could not match past. This
+       check would have caught that one the day it was published; it never got
+       the chance, because gen-pages --check failed first and the deploy with
+       it. That is fixed in .github/workflows/pages.yml. */
     {
       const onPage = (html.match(/class="(?:lead|member)-name"/g) || []).length;
       const inGraph = graph.filter(n => n['@type'] === 'Person').length;
