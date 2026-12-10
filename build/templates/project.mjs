@@ -9,7 +9,7 @@
    The rule this is built to: EXTRACTION MUST BE LOSSLESS. The generated
    markup has to match what is on the site today, normalised for whitespace
    and entities, before it is allowed to replace anything.
-   build/verify-projects.mjs is what proves that, page by page.
+   build/verify-projects-render.mjs is what proves that, page by page.
 
    Every element that comes from the content file carries a data-edit path
    naming the field it was rendered from -- "gallery.rows.2.figures.0.caption"

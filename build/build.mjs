@@ -26,6 +26,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { execSync } from 'child_process';
 import { load } from 'js-yaml';
 import { header, footer, site, esc } from './templates/chrome.mjs';
 import { schemaFor } from './templates/schema.mjs';
@@ -309,6 +310,26 @@ const llms = `# ${site.organization.legalName}\n\n`
   + `- Structured data (schema.org JSON-LD) is embedded in every page.\n`;
 fs.writeFileSync(path.join(DIST, 'llms.txt'), llms);
 log.push(`llms.txt     ${pages.length} pages described for answer engines`);
+
+/* ---- 7c. build-info.json ------------------------------------------------
+   Which commit is actually live, stated by the site itself.
+
+   This exists because of eleven weeks in which it would have been worth one
+   curl. The studio published eight edits through the admin interface, every
+   one of them failed in CI, and the live site stayed at its 24 September
+   state. The editor said "published" and was telling the truth -- the commit
+   was made -- so nothing anywhere was wrong except the thing nobody could
+   see. There was no way to ask the site what it was built from.
+
+   Now there is, and the deploy workflow polls it after publishing: if the
+   SHA at the URL does not become the SHA that was pushed, the run fails and
+   GitHub emails the owner. A silent stale site is no longer possible without
+   a loud failure next to it.                                               */
+const sha = process.env.GITHUB_SHA
+  || (() => { try { return execSync('git rev-parse HEAD').toString().trim(); } catch { return 'unknown'; } })();
+fs.writeFileSync(path.join(DIST, 'build-info.json'),
+  JSON.stringify({ commit: sha, built: new Date().toISOString(), pages: pages.length }, null, 2) + '\n');
+log.push(`build-info.json  ${sha.slice(0, 7)}`);
 
 /* ---- 8. static passthrough ---------------------------------------------- */
 const copyDir = (from, to) => {

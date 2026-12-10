@@ -9,6 +9,7 @@
     "verify": "node build/gen-pages.mjs --check && node build/verify-projects-render.mjs && node build/verify-pages-render.mjs && node build/verify-build.mjs && node build/verify-links.mjs",
     "assets": "node build/gen-brand-assets.mjs",
     "serve": "node build/serve.mjs",
+    "live": "node build/verify-live.mjs --report",
     "content": "node build/gen-pages.mjs"
   },
   "dependencies": {

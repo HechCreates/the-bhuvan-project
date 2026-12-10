@@ -34,14 +34,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # the previous commit too, so the step below can see what this push
           # actually changed
           fetch-depth: 2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
       # sharp is a devDependency and only regenerates images locally
       - run: npm ci --omit=dev
@@ -77,8 +77,8 @@ jobs:
       - run: npm run build
       - run: node build/verify-build.mjs
       - run: node build/verify-links.mjs
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
@@ -90,4 +90,21 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+
+      # Deploying and being published are not the same thing, and the gap
+      # between them is where eleven weeks went. build.mjs stamps the commit
+      # into dist/build-info.json; this asks the live URL what it is actually
+      # serving and fails the run if it never becomes this commit. A failed
+      # run emails the repository owner, so a stale site can no longer be
+      # silent. Give it up to five minutes before calling it: Pages takes a
+      # moment, and a check that cries wolf is a check people stop reading.
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Confirm the live site is this commit
+        env:
+          LIVE_TRIES: '20'
+          LIVE_GAP_MS: '15000'
+        run: node build/verify-live.mjs "$GITHUB_SHA"

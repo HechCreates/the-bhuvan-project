@@ -304,11 +304,22 @@ console.log('\nstructured data');
     const html = fs.readFileSync(file, 'utf8');
     const cw = graph.find(n => [].concat(n['@type']).includes('CreativeWork'));
     if (cw && /class="proj-fact"/.test(html)) {
-      for (const [label, prop] of [['Location', 'locationCreated'], ['Status', 'creativeWorkStatus']]) {
-        if (new RegExp(`<dt[^>]*>${label}</dt>`).test(html) && !cw[prop]) {
-          fail(`${where} shows ${label} on the page but its CreativeWork has no ${prop}`);
+      /* Read the labels out of the page rather than testing for each one with
+         its own regex. `<dt[^>]*>Location</dt>` stops matching the day that
+         label is edited into "Location " or wrapped in a <span>, and when it
+         stops matching the check passes -- a guard that fails open is worse
+         than none, and fails open in exactly the circumstances it exists for. */
+      const FACT = { location: 'locationCreated', status: 'creativeWorkStatus' };
+      for (const m of html.matchAll(/<dt[^>]*>([\s\S]*?)<\/dt>/g)) {
+        const label = m[1].replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim().toLowerCase();
+        if (FACT[label] && !cw[FACT[label]]) {
+          fail(`${where} shows "${label}" in its facts but its CreativeWork has no ${FACT[label]}`);
         }
       }
+      /* Both derived from the markup, both have broken before: the name from
+         a greedy <h1> match, the image from a greedy src= match. */
+      if (/<h1/.test(html) && !cw.name) fail(`${where} has an <h1> but its CreativeWork has no name`);
+      if (!cw.image) fail(`${where} CreativeWork has no image`);
     }
 
     /* Everyone named on the page must be named in the graph. The schema is
@@ -374,6 +385,29 @@ console.log('\nstructured data');
         fail(`${where} schema ${prop} points at ${value}, which is not in dist`);
       }
     }
+
+    /* Nothing in a graph may be empty.
+       This is the shape every one of the five schema regressions took. The
+       FAQ shipped "mainEntity":[] for ten questions. The testimonials shipped
+       no Review nodes for five quotes. Each time the page was perfect and the
+       graph was hollow, and each time it was found by reading the live site
+       weeks later rather than by anything here. An empty array or a blank
+       string in structured data is never deliberate -- schema.mjs drops a
+       property it has no value for -- so the presence of one is proof an
+       extractor stopped matching. */
+    (function noEmpties(n, at) {
+      if (Array.isArray(n)) {
+        if (n.length === 0) fail(`${where} schema ${at} is an empty array`);
+        n.forEach((v, i) => noEmpties(v, `${at}[${i}]`));
+      } else if (n && typeof n === 'object') {
+        for (const [k, v] of Object.entries(n)) {
+          if (v === '' || v === null) fail(`${where} schema ${at ? at + '.' : ''}${k} is empty`);
+          noEmpties(v, at ? `${at}.${k}` : k);
+        }
+      } else if (typeof n === 'string' && n.trim() === '') {
+        fail(`${where} schema ${at} is blank`);
+      }
+    })(graph, '');
 
     const o = graph.find(n => [].concat(n['@type']).includes('Organization'));
     if (!o) fail(`${where} declares no Organization`);
