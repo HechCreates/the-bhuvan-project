@@ -78,7 +78,7 @@ const LEADS = [
     teaser: 'An architect and educator working on climate change and its impacts on ecosystems, '
       + 'settlements and the built environment, from climate-resilient settlements to inclusive '
       + 'spatial planning.',
-    link: { href: 'https://share.google/7ZnQBpAaHcInWMPJz', label: 'Profile at IIHS' },
+    link: { href: 'https://iihs.co.in/people/shilpa-shirish/', label: 'Profile at IIHS' },
     full: [
       'An architect and educator currently working on questions around climate change, with a particular interest in understanding its impacts on different ecosystems and on settlements, communities, and the built environment. Her areas of interest include climate-resilient settlements, migration and climate change, informal settlements, urban adaptation, and inclusive spatial planning.',
       'With a background in sustainable architecture, she is also interested in vernacular architecture, heritage documentation, building materials, and energy-efficient design. Her work brings together an interest in climate-responsive design, local building practices, and the ways in which people and places adapt to changing environmental conditions.',

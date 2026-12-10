@@ -29,6 +29,7 @@ import path from 'path';
 import { load } from 'js-yaml';
 import { header, footer, site, esc } from './templates/chrome.mjs';
 import { schemaFor } from './templates/schema.mjs';
+import { imageSize } from './image-size.mjs';
 
 const SRC = 'src/index.html';
 const DIST = 'dist';
@@ -214,11 +215,45 @@ const markActive = html => {
     : tag.replace(/>$/, ' class="is-active">')) + html.slice(end);
 };
 
+/* Every <img> states its intrinsic size, so the browser reserves the right
+   box before the picture arrives. Without it the page reflows as each image
+   lands -- 317 of the 405 images on the site had no dimensions, and the
+   photographs on /visual-journey/ had none at all, which is the worst case
+   there is: 237 pictures each shoving the page down as it loads. That reflow
+   is Cumulative Layout Shift, which Google measures and ranks on.
+
+   Stamped here rather than written into the markup because the number is a
+   property of the file, not of the design: it cannot be wrong, it cannot
+   drift, and nobody has to remember it when an image is replaced. Safe to
+   stamp because every page scope sets `img{max-width:100%;height:auto}` and
+   the cases that need fixed geometry set width/height/aspect-ratio in CSS --
+   so the attributes only ever supply the ratio, never the rendered size.
+
+   Runs before paths are rewritten for depth, while src is still the path
+   from the repository root and maps straight onto a file on disk. */
+const sizes = new Map();
+const sizeOf = file => {
+  if (!sizes.has(file)) sizes.set(file, imageSize(file));
+  return sizes.get(file);
+};
+let stamped = 0, unsized = [];
+const withSizes = html => html.replace(/<img\b[^>]*>/g, tag => {
+  if (/\swidth="/.test(tag) && /\sheight="/.test(tag)) return tag;
+  /* the lookbehind keeps data-edit-src= from reading as src= */
+  const m = tag.match(/(?<![\w-])src="([^"]*)"/);
+  /* an empty src is the lightbox, filled in by the viewer at click time */
+  if (!m || !m[1] || /^(https?:|data:)/.test(m[1])) return tag;
+  const size = sizeOf(m[1]);
+  if (!size) { unsized.push(m[1]); return tag; }
+  stamped++;
+  return tag.replace(/^<img/, `<img width="${size.width}" height="${size.height}"`);
+});
+
 /* ---- 6. write the pages -------------------------------------------------- */
 let written = 0, bytes = 0;
 for (const p of pages) {
   const depth = depthOf(p.url);
-  const body = markActive(withChrome(markup.get(p.key), p.key));
+  const body = withSizes(markActive(withChrome(markup.get(p.key), p.key)));
   /* the schema reads the page's own markup, so it is generated from the body
      that is actually shipped -- never from a second description of it */
   const doc = pageHead(p, depth) + schemaFor(ORIGIN, p, body) + '</head>'
@@ -231,6 +266,8 @@ for (const p of pages) {
 }
 log.unshift(`${written} pages, ${(bytes / 1024 / written).toFixed(0)} KB average `
   + `(was one ${(src.length / 1024).toFixed(0)} KB document at one URL)`);
+log.push(`image sizes  ${stamped} stamped from the files themselves`
+  + (unsized.length ? `, ${[...new Set(unsized)].length} unreadable: ${[...new Set(unsized)].join(', ')}` : ''));
 
 /* ---- 7. sitemap ---------------------------------------------------------
    Derived from content/pages.yml, so a page cannot be published without being
@@ -242,6 +279,36 @@ fs.writeFileSync(path.join(DIST, 'sitemap.xml'),
       + `    <lastmod>${today}</lastmod>\n    <priority>${p.priority}</priority>\n  </url>`).join('\n')
   + `\n</urlset>\n`);
 log.push(`sitemap.xml  ${pages.length} URLs`);
+
+/* ---- 7b. llms.txt -------------------------------------------------------
+   The same list again, for answer engines rather than crawlers. robots.txt
+   already names GPTBot, ClaudeBot and PerplexityBot and lets them in;
+   sitemap.xml tells them which URLs exist. Neither tells them what the pages
+   ARE, so an engine deciding whether this studio answers a question has to
+   fetch fourteen pages to find out. llms.txt is that in one request: the
+   studio's own sentence, then every page with the description already written
+   for it.
+
+   Generated from content/pages.yml for the same reason the sitemap is -- a
+   page cannot be published without appearing here, and nobody has to remember
+   to update a second list. A hand-written static file would be a stale copy
+   of this one within a month.
+
+   It is a convention, not a standard, and no engine is obliged to read it.
+   Cheap enough that it does not need to be obliged: it costs one file. */
+const llms = `# ${site.organization.legalName}\n\n`
+  + `> ${site.organization.description.replace(/\s+/g, ' ').trim()}\n\n`
+  + `Founded by ${site.organization.founder}. Based in `
+  + `${site.organization.address.locality}, ${site.organization.address.region}, India.\n`
+  + `Contact: ${site.contact.email}\n\n`
+  + `## Pages\n\n`
+  + pages.map(p => `- [${p.title}](${ORIGIN}/${p.url ? p.url + '/' : ''}): ${p.desc}`).join('\n')
+  + `\n\n## Notes\n\n`
+  + `- Every page is server-rendered static HTML. Nothing here needs JavaScript to read.\n`
+  + `- The projects listed above are the studio's own completed and ongoing work.\n`
+  + `- Structured data (schema.org JSON-LD) is embedded in every page.\n`;
+fs.writeFileSync(path.join(DIST, 'llms.txt'), llms);
+log.push(`llms.txt     ${pages.length} pages described for answer engines`);
 
 /* ---- 8. static passthrough ---------------------------------------------- */
 const copyDir = (from, to) => {
@@ -352,7 +419,7 @@ ${footer()}
        .replace(/<link rel="canonical" href="[^"]*">\r?\n?/, '')
        .replace(/<meta property="og:url" content="[^"]*">\r?\n?/, '');
   fs.writeFileSync(path.join(DIST, '404.html'),
-    h + '</head>' + bodyTag + rewrite(notFound + '\n' + tail, 0));
+    h + '</head>' + bodyTag + rewrite(withSizes(notFound + '\n' + tail), 0));
   log.push('404.html  its own page, noindex');
 }
 

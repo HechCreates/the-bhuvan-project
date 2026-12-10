@@ -195,23 +195,34 @@ const extras = {
        the page is generated from content/about.yml. The same omission on the
        project pages' <dt>/<dd> had already cost every project its location
        and status in the structured data. */
+    /* A member's own modal often links their profile at an institution. That
+       link is an independent page about the same person, which is exactly what
+       sameAs is for -- it is how an answer engine tells one Shilpa Shirish
+       from another. Read from the page rather than configured, because the
+       page already states it and a second copy would only go stale. The modal
+       slug and the Person @id slug are both built from the name, so they
+       match without anything having to pair them by hand. */
+    const profile = new Map();
+    for (const m of html.matchAll(
+      /data-member-modal="([a-z0-9-]+)"[\s\S]*?<a class="founder-link" href="(https?:\/\/[^"]+)"/g)) {
+      profile.set(m[1], [m[2]]);
+    }
+    const slug = name => name.trim().toLowerCase().replace(/[^a-z]+/g, '-');
+    const person = (name, role) => drop({
+      '@type': 'Person',
+      '@id': `${origin}/about/#${slug(name)}`,
+      name: text(name), jobTitle: text(role),
+      worksFor: { '@id': `${origin}/#organization` },
+      sameAs: profile.get(slug(name)),
+    });
+
     const leads = [...html.matchAll(/<p class="lead-name"[^>]*>([^<]+)<\/p>\s*<p class="lead-role"[^>]*>([^<]+)<\/p>/g)];
     for (const [, name, role] of leads) {
       if (name.trim() === org.founder) continue;   // already the founder node
-      out.push(drop({
-        '@type': 'Person',
-        '@id': `${origin}/about/#${name.trim().toLowerCase().replace(/[^a-z]+/g, '-')}`,
-        name: text(name), jobTitle: text(role),
-        worksFor: { '@id': `${origin}/#organization` },
-      }));
+      out.push(person(name, role));
     }
     for (const m of html.matchAll(/<p class="member-name"[^>]*>([^<]+)<\/p>\s*<p class="member-role"[^>]*>([^<]+)<\/p>/g)) {
-      out.push(drop({
-        '@type': 'Person',
-        '@id': `${origin}/about/#${m[1].trim().toLowerCase().replace(/[^a-z]+/g, '-')}`,
-        name: text(m[1]), jobTitle: text(m[2]),
-        worksFor: { '@id': `${origin}/#organization` },
-      }));
+      out.push(person(m[1], m[2]));
     }
     if (out.length) out.push({ '@type': 'Organization', '@id': `${origin}/#organization`, employee: out.map(p => ({ '@id': p['@id'] })) });
     return out;

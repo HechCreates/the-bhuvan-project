@@ -49,6 +49,10 @@ const stripChrome = t => t
 const norm = t => stripChrome(t)
   .replace(/(?<![\w-])(src|href|srcset|data-open-shot)="[^"]*"/g, '$1=""')  // the build rewrites these by design
   .replace(/ data-route="[^"]*"/g, '')           // and strips these
+  // the build stamps the intrinsic size onto any <img> that lacks one, read
+  // from the file itself. It is a property of the picture, not of the design,
+  // so it is excluded here and checked on its own below instead.
+  .replace(/<img\b[^>]*>/g, tag => tag.replace(/ (width|height)="\d+"/g, ''))
   .replace(/&([a-z]+);/g, (m, n) => ENT[n] ?? m)
   .replace(/\s+/g, ' ').replace(/>\s+</g, '><').trim();
 
@@ -83,6 +87,34 @@ for (const p of pages) {
   fail(`${p.key}: content differs at char ${i.toLocaleString()}`);
   console.log('        source …' + want.slice(Math.max(0, i - 90), i + 90));
   console.log('        built  …' + got.slice(Math.max(0, i - 90), i + 90));
+}
+
+/* ---- 1b. every picture states its size ----
+   Cumulative Layout Shift is a ranking signal and an image without width and
+   height is the commonest cause of it. The build fills these in from the file,
+   so a failure here means the stamping pass stopped reaching some page -- not
+   that someone forgot to type a number. */
+console.log('\nintrinsic sizes');
+{
+  let imgs = 0; const missing = [];
+  for (const p of pages) {
+    const file = path.join(DIST, p.url, 'index.html');
+    if (!fs.existsSync(file)) continue;
+    for (const tag of fs.readFileSync(file, 'utf8').match(/<img\b[^>]*>/g) || []) {
+      const src = (tag.match(/(?<![\w-])src="([^"]*)"/) || [])[1];
+      if (!src) continue;   // the lightbox, filled in at click time
+      imgs++;
+      if (!(/ width="\d+"/.test(tag) && / height="\d+"/.test(tag))) {
+        missing.push(`/${p.url ? p.url + '/' : ''} ${src}`);
+      }
+    }
+  }
+  if (missing.length) {
+    fail(`${missing.length} of ${imgs} images carry no width and height`);
+    missing.slice(0, 8).forEach(m => console.log('        ' + m));
+  } else {
+    console.log(`  ok    all ${imgs} images state width and height`);
+  }
 }
 
 /* ---- 2. every path resolves, from that page's own depth ---- */
