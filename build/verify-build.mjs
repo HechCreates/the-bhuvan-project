@@ -46,6 +46,23 @@ const stripChrome = t => t
   .replace(/<header class="site-header"[\s\S]*?<\/header>/g, '')
   .replace(/<footer class="footer">[\s\S]*?<\/footer>/g, '');
 
+/* Every http(s) string in a graph, with the property path that holds it.
+   @id is skipped: those are identifiers that happen to look like URLs and are
+   deliberately not fetchable (origin/#organization and the like). */
+function schemaUrls(node, at = '', out = []) {
+  if (typeof node === 'string') {
+    if (/^https?:\/\//.test(node)) out.push([at, node]);
+  } else if (Array.isArray(node)) {
+    node.forEach((v, i) => schemaUrls(v, `${at}[${i}]`, out));
+  } else if (node && typeof node === 'object') {
+    for (const [k, v] of Object.entries(node)) {
+      if (k === '@id' || k === '@context') continue;
+      schemaUrls(v, at ? `${at}.${k}` : k, out);
+    }
+  }
+  return out;
+}
+
 const norm = t => stripChrome(t)
   .replace(/(?<![\w-])(src|href|srcset|data-open-shot)="[^"]*"/g, '$1=""')  // the build rewrites these by design
   .replace(/ data-route="[^"]*"/g, '')           // and strips these
@@ -336,6 +353,25 @@ console.log('\nstructured data');
       if (cards && (!list || list.itemListElement.length !== cards)) {
         fail(`${where} shows ${cards} project cards but its ItemList has `
           + `${list ? list.itemListElement.length : 'no node'}`);
+      }
+    }
+
+    /* Every own-domain URL the graph points at must exist in dist.
+       The markup's own src and href are checked above, but nothing checked
+       the JSON-LD -- and that is where a broken one hides, because it is
+       invisible on the page and only a crawler ever follows it. Every project
+       page was declaring an "image" of
+       https://www.thebhuvanproject.com/gallery.rows.0.figures.0.image, the
+       editor's field path picked up by a greedy regex. It was the property's
+       only Not found (404) in Search Console and nothing here noticed. */
+    for (const [prop, value] of schemaUrls(graph)) {
+      if (!value.startsWith(ORIGIN_FOR_CHECK + "/")) continue;
+      const rel = decodeURIComponent(value.slice(ORIGIN_FOR_CHECK.length + 1)).split(/[?#]/)[0];
+      if (rel === '') continue;                                   // the site root
+      const asFile = path.join(DIST, rel);
+      const asPage = path.join(DIST, rel.replace(/\/$/, ''), 'index.html');
+      if (!fs.existsSync(asFile) && !fs.existsSync(asPage)) {
+        fail(`${where} schema ${prop} points at ${value}, which is not in dist`);
       }
     }
 

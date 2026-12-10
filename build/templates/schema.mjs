@@ -40,7 +40,13 @@ export const projectFacts = html => {
      the first <img> in the document is the brand logo on every single page --
      which is how every project came to claim the logo as its photograph. */
   const afterHeader = html.slice(html.indexOf('</header>') + 1);
-  const img = (afterHeader.match(/<img[^>]+src="([^"]+)"/) || [])[1];
+  /* The lookbehind is load-bearing. [^>]+ is greedy, so it backtracks to the
+     LAST src=" in the tag -- and since the pages were made editable that is
+     data-edit-src=", the editor's path for the field. Every project page spent
+     eleven weeks declaring
+       "image": "https://www.thebhuvanproject.com/gallery.rows.0.figures.0.image"
+     which Google crawled and logged as the property's only 404. */
+  const img = (afterHeader.match(/<img[^>]*?(?<![\w-])src="([^"]+)"/) || [])[1];
   return { ...facts, name: h1 && h1.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(), img };
 };
 
