@@ -46,6 +46,14 @@
   .btn:disabled{opacity:.4;cursor:not-allowed}
   .btn-primary{background:var(--clay-solid);border-color:var(--clay-solid);font-weight:700}
   .btn-primary:hover:not(:disabled){background:#7A4820}
+  /* An anchor dressed as a button. It sits in the LEFT group deliberately:
+     everything after the spacer is right-aligned as a cluster, so a link
+     placed there would slide sideways every time the change count appeared.
+     A way out of the page should not move while you are reading the bar. */
+  a.btn{text-decoration:none;display:inline-flex;align-items:center;gap:.3rem}
+  .btn-ext{border-style:dashed;opacity:.85}
+  .btn-ext:hover{opacity:1}
+  .btn-ext .ext{font-size:.72rem;opacity:.75}
   .spacer{flex:1}
   /* the count IS the way into the list of changes -- one affordance where the
      number is, rather than a number here and a button somewhere else */
@@ -136,6 +144,10 @@
   <span class="bar-label">Page</span>
   <select id="page" aria-label="Page to edit"></select>
   <button class="btn" id="undo" disabled>Undo</button>
+  <a class="btn btn-ext" href="https://search.google.com/search-console?resource_id=sc-domain%3Athebhuvanproject.com"
+     target="_blank" rel="noopener"
+     title="How the site is doing on Google: what is indexed, what people searched for">
+    Search Console<span class="ext" aria-hidden="true">&#8599;</span></a>
   <div class="spacer"></div>
   <button type="button" class="count" id="count" aria-expanded="false" aria-controls="drawer" hidden>
     <span id="count-text"></span><span class="caret" aria-hidden="true">&#9660;</span>
